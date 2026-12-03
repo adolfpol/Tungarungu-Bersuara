@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>TUNARUNGU BERSUARA</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #0b1329; color: #f8fafc; padding: 12px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+
+    header { text-align: center; margin-bottom: 12px; width: 100%; max-width: 600px; }
+    header h1 { font-size: 1.4rem; color: #38bdf8; }
+    header p { font-size: 0.8rem; color: #94a3b8; }
+
+    .main-container { width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 12px; }
+
+    .card { background: #1e293b; border-radius: 14px; padding: 12px; border: 1px solid #334155; }
+    .video-wrapper { position: relative; width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 10px; overflow: hidden; }
+    video { display: none; }
+    canvas { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+
+    .overlay { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; pointer-events: none; gap: 6px; flex-wrap: wrap; }
+    .badge { background: rgba(15, 23, 42, 0.85); padding: 4px 10px; border-radius: 20px; font-size: 0.7rem; color: #e2e8f0; font-weight: 600; }
+
+    .result-box { background: #0f172a; border: 2px solid #38bdf8; border-radius: 10px; padding: 10px; text-align: center; margin-top: 10px; }
+    .result-title { font-size: 0.65rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+    .result-val { font-size: 1.4rem; font-weight: bold; color: #38bdf8; margin: 4px 0; min-height: 2rem; }
+    .result-sub { font-size: 0.72rem; color: #94a3b8; min-height: 1rem; }
+
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .btn { background: #0284c7; color: white; border: none; padding: 10px; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; text-align: center; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn:active:not(:disabled) { opacity: 0.8; }
+    .btn-sec { background: #334155; }
+    .btn-success { background: #16a34a; }
+    .btn-danger { background: #dc2626; }
+    .btn-purple { background: #7c3aed; }
+
+    .sentence-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 8px; min-height: 45px; font-size: 0.9rem; color: #e2e8f0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .tag { background: #0284c7; color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; }
+
+    .natural-box { background: #0f172a; border: 1px dashed #7c3aed; border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: 0.9rem; color: #f8fafc; min-height: 38px; display: flex; align-items: center; }
+
+    .input-group { margin-top: 8px; }
+    .input-group input { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: white; font-size: 0.85rem; }
+
+    .sec-title { font-size: 0.8rem; font-weight: bold; color: #38bdf8; margin-bottom: 6px; text-transform: uppercase; }
+    .hint-text { font-size: 0.72rem; color: #94a3b8; margin-top: 6px; line-height: 1.35; }
+
+    .custom-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .custom-item { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 6px 10px; border-radius: 6px; border: 1px solid #334155; font-size: 0.8rem; }
+    .del-btn { background: #dc2626; color: #fff; border: none; border-radius: 4px; padding: 3px 8px; font-size: 0.72rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>TUNARUNGU BERSUARA</h1>
+  </header>
+
+  <div class="main-container">
+
+    <div class="card">
+      <div class="video-wrapper">
+        <video id="webcam" playsinline webkit-playsinline muted autoplay></video>
+        <canvas id="output_canvas"></canvas>
+
+        <div class="overlay">
+          <div class="badge" id="cam-status">Status: Mati</div>
+          <div class="badge" id="hands-count">Tangan: 0</div>
+          <div class="badge" id="fps-status">0 FPS</div>
+        </div>
+      </div>
+
+      <button class="btn" id="start-btn" onclick="startCam()" style="width: 100%; margin-top: 10px; padding: 12px; font-size: 1rem;">
+        📷 Aktifkan Kamera
+      </button>
+
+      <div class="result-box">
+        <div class="result-title">Hasil Terjemahan</div>
+        <div class="result-val" id="detected-val">-</div>
+        <div class="result-sub" id="stability-info">Arahkan 1 atau 2 tangan ke kamera</div>
+      </div>
+
+      <div class="btn-grid">
+        <button class="btn" onclick="speakCurrent()">🔊 Ucapkan</button>
+        <button class="btn btn-sec" onclick="addWord()">➕ Tambah Kalimat</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">Susunan Kata & Kalimat Natural</div>
+      <div class="sentence-box" id="sentence-box">
+        <span style="color:#64748b; font-size:0.75rem;">Belum ada kata ditambahkan...</span>
+      </div>
+
+      <div class="natural-box" id="natural-sentence">
+        <span style="color:#94a3b8; font-size:0.8rem;">Hasil kalimat natural akan muncul di sini...</span>
+      </div>
+
+      <div class="btn-grid" style="margin-top: 8px;">
+        <button class="btn btn-purple" id="polish-btn" onclick="polishSentence()">✨ Rapikan Kalimat</button>
+        <button class="btn btn-success" onclick="speakSentence()">▶️ Baca Kalimat</button>
+      </div>
+      <button class="btn btn-danger" onclick="clearSentence()" style="width: 100%; margin-top: 8px;">
+        🗑️ Bersihkan
+      </button>
+      <div class="hint-text">
+        Gestur 2 tangan: Dua jempol ke atas = <b>Setuju / Mantap</b> · Dua telapak terbuka = <b>Halo Semua</b> · Dua tinju = <b>Semangat</b> · Dua peace = <b>Damai</b>.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title">Rekam Isyarat Kustom (1 Tangan, 8 Sampel)</div>
+      <div class="input-group">
+        <input type="text" id="custom-name" placeholder="Ketik nama isyarat baru...">
+      </div>
+      <button class="btn btn-sec" id="record-btn" onclick="startRecordingCustom()" style="width: 100%; margin-top: 8px;">
+        💾 Rekam Multi-Sampel Tangan Ini
+      </button>
+
+      <div class="custom-list" id="custom-list"></div>
+    </div>
+
+  </div>
+
+  <script>
+    const AI_POLISH_ENDPOINT = '';
+
+    const videoElement = document.getElementById('webcam');
+    const canvasElement = document.getElementById('output_canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const camStatus = document.getElementById('cam-status');
+    const handsCountEl = document.getElementById('hands-count');
+    const fpsStatus = document.getElementById('fps-status');
+    const detectedVal = document.getElementById('detected-val');
+    const stabilityInfo = document.getElementById('stability-info');
+    const startBtn = document.getElementById('start-btn');
+    const sentenceBox = document.getElementById('sentence-box');
+    const naturalSentenceEl = document.getElementById('natural-sentence');
+    const polishBtn = document.getElementById('polish-btn');
+    const recordBtn = document.getElementById('record-btn');
+    const customListEl = document.getElementById('custom-list');
+
+    const REQUIRED_STREAK = 6;
+    const SAMPLES_PER_GESTURE = 8;
+    const CUSTOM_THRESHOLD = 0.24;
+
+    let hands;
+    let currentLandmarks = null;
+    let customGestures = JSON.parse(localStorage.getItem('my_gestures_v2') || '[]');
+    let sentence = [];
+    let polishedText = '';
+
+    let candidateGesture = null;
+    let candidateStreak = 0;
+    let stableGesture = '-';
+
+    let isRecording = false;
+    let recordedSamples = [];
+    let pendingGestureName = '';
+
+    let lastSpoken = '';
+    let lastSpeakTime = 0;
+    let frameCount = 0;
+    let lastFpsTime = Date.now();
+
+    function initMediaPipe() {
+      hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+
+      hands.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.65,
+        minTrackingConfidence: 0.65
+      });
+
+      hands.onResults(onResults);
+    }
+
+    async function startCam() {
+      startBtn.style.display = 'none';
+      camStatus.innerText = "Memuat...";
+
+      initMediaPipe();
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+
+        videoElement.srcObject = stream;
+        videoElement.onloadedmetadata = () => {
+          videoElement.play();
+          camStatus.innerText = "Kamera: Aktif";
+          camStatus.style.color = "#22c55e";
+
+          canvasElement.width = videoElement.videoWidth || 640;
+          canvasElement.height = videoElement.videoHeight || 480;
+
+          processVideo();
+        };
+      } catch (err) {
+        alert("Gagal membuka kamera: " + err.message);
+        camStatus.innerText = "Error";
+        startBtn.style.display = 'block';
+      }
+    }
+
+    async function processVideo() {
+      if (videoElement.currentTime > 0 && !videoElement.paused && !videoElement.ended) {
+        await hands.send({ image: videoElement });
+
+        frameCount++;
+        const now = Date.now();
+        if (now - lastFpsTime >= 1000) {
+          fpsStatus.innerText = `${frameCount} FPS`;
+          frameCount = 0;
+          lastFpsTime = now;
+        }
+      }
+      requestAnimationFrame(processVideo);
+    }
+
+    function dist(p1, p2) {
+      return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+
+    function normalizeLandmarks(landmarks) {
+      const wrist = landmarks[0];
+      const middleMcp = landmarks[9];
+      const scale = Math.max(dist(wrist, middleMcp), 0.001);
+
+      return landmarks.map((pt) => ({
+        x: (pt.x - wrist.x) / scale,
+        y: (pt.y - wrist.y) / scale,
+        z: (pt.z || 0) / scale
+      }));
+    }
+
+    function getFingerState(norm) {
+      const thumbTip = norm[4], indexTip = norm[8], middleTip = norm[12], ringTip = norm[16], pinkyTip = norm[20];
+      const indexPip = norm[6], middlePip = norm[10], ringPip = norm[14], pinkyPip = norm[18];
+
+      return {
+        thumbTip, indexTip, middleTip, ringTip, pinkyTip,
+        indexPip, middlePip, ringPip, pinkyPip,
+        isIndexUp: indexTip.y < indexPip.y,
+        isMiddleUp: middleTip.y < middlePip.y,
+        isRingUp: ringTip.y < ringPip.y,
+        isPinkyUp: pinkyTip.y < pinkyPip.y,
+        isThumbUp: thumbTip.y < norm[2].y,
+        isThumbDown: thumbTip.y > norm[2].y && thumbTip.y > indexPip.y
+      };
+    }
+
+    function averageNormalized(samples) {
+      const count = samples.length;
+      return samples[0].map((_, idx) => {
+        let sumX = 0, sumY = 0, sumZ = 0;
+        for (let s = 0; s < count; s++) {
+          sumX += samples[s][idx].x;
+          sumY += samples[s][idx].y;
+          sumZ += samples[s][idx].z;
+        }
+        return { x: sumX / count, y: sumY / count, z: sumZ / count };
+      });
+    }
+
+    function meanNormalizedDistance(normA, normB) {
+      let total = 0;
+      for (let i = 0; i < normA.length; i++) {
+        total += Math.hypot(normA[i].x - normB[i].x, normA[i].y - normB[i].y);
+      }
+      return total / normA.length;
+    }
+
+    function recognizeSingleHand(landmarks) {
+      const norm = normalizeLandmarks(landmarks);
+
+      let bestCustomName = null;
+      let bestCustomScore = CUSTOM_THRESHOLD;
+
+      for (const g of customGestures) {
+        if (!g.template || g.template.length !== norm.length) continue;
+        const score = meanNormalizedDistance(norm, g.template);
+        if (score < bestCustomScore) {
+          bestCustomScore = score;
+          bestCustomName = g.name;
+        }
+      }
+      if (bestCustomName) return bestCustomName;
+
+      const f = getFingerState(norm);
+
+      if (dist(f.thumbTip, f.indexTip) < 0.25 && f.isMiddleUp && f.isRingUp && f.isPinkyUp) return "OK";
+      if (dist(f.indexTip, f.thumbTip) < 0.25 && dist(f.middleTip, f.thumbTip) < 0.25 && !f.isIndexUp) return "Kami Kelompok 8";
+      if (f.isIndexUp && f.isMiddleUp && f.isRingUp && !f.isPinkyUp) return "Air / Minum";
+      if (f.isThumbUp && !f.isIndexUp && !f.isMiddleUp && !f.isRingUp && !f.isPinkyUp) return "Ya / Bagus";
+      if (f.isThumbDown && !f.isIndexUp && !f.isMiddleUp && !f.isRingUp && !f.isPinkyUp) return "Tidak";
+      if (f.isIndexUp && f.isMiddleUp && f.isRingUp && f.isPinkyUp) return "Halo";
+      if (f.isIndexUp && f.isMiddleUp && !f.isRingUp && !f.isPinkyUp) return "Peace";
+      if (f.isThumbUp && f.isIndexUp && !f.isMiddleUp && !f.isRingUp && f.isPinkyUp) return "I Love You";
+      if (!f.isIndexUp && !f.isMiddleUp && !f.isRingUp && !f.isPinkyUp) return "Tolong";
+
+      return null;
+    }
+
+    function recognizeTwoHands(handA, handB) {
+      const fA = getFingerState(normalizeLandmarks(handA));
+      const fB = getFingerState(normalizeLandmarks(handB));
+
+      const bothThumbsUp =
+        fA.isThumbUp && !fA.isIndexUp && !fA.isMiddleUp && !fA.isRingUp && !fA.isPinkyUp &&
+        fB.isThumbUp && !fB.isIndexUp && !fB.isMiddleUp && !fB.isRingUp && !fB.isPinkyUp;
+      if (bothThumbsUp) return "Setuju / Mantap";
+
+      const bothOpen =
+        fA.isIndexUp && fA.isMiddleUp && fA.isRingUp && fA.isPinkyUp &&
+        fB.isIndexUp && fB.isMiddleUp && fB.isRingUp && fB.isPinkyUp;
+      if (bothOpen) return "Halo Semua";
+
+      const bothFists =
+        !fA.isIndexUp && !fA.isMiddleUp && !fA.isRingUp && !fA.isPinkyUp &&
+        !fB.isIndexUp && !fB.isMiddleUp && !fB.isRingUp && !fB.isPinkyUp;
+      if (bothFists) return "Semangat";
+
+      const bothPeace =
+        fA.isIndexUp && fA.isMiddleUp && !fA.isRingUp && !fA.isPinkyUp &&
+        fB.isIndexUp && fB.isMiddleUp && !fB.isRingUp && !fB.isPinkyUp;
+      if (bothPeace) return "Damai";
+
+      return recognizeSingleHand(handA);
+    }
+
+    function updateStability(rawGesture) {
+      if (!rawGesture) {
+        candidateGesture = null;
+        candidateStreak = 0;
+        stableGesture = '-';
+        detectedVal.innerText = "Mendeteksi...";
+        stabilityInfo.innerText = "Tahan posisi tangan agar stabil";
+        return;
+      }
+
+      if (rawGesture === candidateGesture) {
+        candidateStreak++;
+      } else {
+        candidateGesture = rawGesture;
+        candidateStreak = 1;
+      }
+
+      if (candidateStreak >= REQUIRED_STREAK) {
+        stableGesture = rawGesture;
+        detectedVal.innerText = stableGesture;
+        stabilityInfo.innerText = `Terkonfirmasi (${candidateStreak} frame)`;
+        speak(stableGesture);
+      } else {
+        detectedVal.innerText = rawGesture;
+        stabilityInfo.innerText = `Menstabilkan... ${candidateStreak}/${REQUIRED_STREAK}`;
+      }
+    }
+
+    function speak(text) {
+      if (!text || text === '-' || text === 'Mendeteksi...') return;
+      const now = Date.now();
+      if (text === lastSpoken && now - lastSpeakTime < 2500) return;
+
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const msg = new SpeechSynthesisUtterance(text);
+        msg.lang = 'id-ID';
+        window.speechSynthesis.speak(msg);
+        lastSpoken = text;
+        lastSpeakTime = now;
+      }
+    }
+
+    function onResults(results) {
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+      canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+      const handsList = results.multiHandLandmarks || [];
+      handsCountEl.innerText = `Tangan: ${handsList.length}`;
+
+      if (handsList.length > 0) {
+        currentLandmarks = handsList[0];
+
+        handsList.forEach((lm, idx) => {
+          const connColor = idx === 0 ? '#00FF00' : '#38BDF8';
+          const ptColor = idx === 0 ? '#FF0000' : '#FACC15';
+          drawConnectors(canvasCtx, lm, HAND_CONNECTIONS, { color: connColor, lineWidth: 3 });
+          drawLandmarks(canvasCtx, lm, { color: ptColor, radius: 3 });
+        });
+
+        if (isRecording) {
+          recordedSamples.push(normalizeLandmarks(currentLandmarks));
+          stabilityInfo.innerText = `Merekam "${pendingGestureName}": ${recordedSamples.length}/${SAMPLES_PER_GESTURE} sampel`;
+
+          if (recordedSamples.length >= SAMPLES_PER_GESTURE) {
+            finalizeCustomRecording();
+          }
+        } else {
+          const gesture = handsList.length >= 2
+            ? recognizeTwoHands(handsList[0], handsList[1])
+            : recognizeSingleHand(handsList[0]);
+          updateStability(gesture);
+        }
+      } else {
+        currentLandmarks = null;
+        candidateGesture = null;
+        candidateStreak = 0;
+        stableGesture = '-';
+        detectedVal.innerText = "-";
+        stabilityInfo.innerText = isRecording
+          ? `Tangan tidak terdeteksi (${recordedSamples.length}/${SAMPLES_PER_GESTURE})`
+          : "Arahkan 1 atau 2 tangan ke kamera";
+      }
+      canvasCtx.restore();
+    }
+
+    function speakCurrent() {
+      if (stableGesture && stableGesture !== '-') speak(stableGesture);
+    }
+
+    function addWord() {
+      if (stableGesture && stableGesture !== '-') {
+        sentence.push(stableGesture);
+        polishedText = '';
+        renderSentence();
+      }
+    }
+
+    function renderSentence() {
+      if (sentence.length === 0) {
+        sentenceBox.innerHTML = `<span style="color:#64748b; font-size:0.75rem;">Belum ada kata ditambahkan...</span>`;
+        naturalSentenceEl.innerHTML = `<span style="color:#94a3b8; font-size:0.8rem;">Hasil kalimat natural akan muncul di sini...</span>`;
+        return;
+      }
+      sentenceBox.innerHTML = sentence.map(w => `<span class="tag">${w}</span>`).join('');
+    }
+
+    function buildNaturalIndonesian(tokens) {
+      const cleaned = tokens
+        .map((t) => {
+          const lower = t.toLowerCase().trim();
+          if (lower === 'air / minum') return 'minum air';
+          if (lower === 'ya / bagus') return 'ya, bagus';
+          if (lower === 'setuju / mantap') return 'saya setuju';
+          return t.trim();
+        })
+        .filter(Boolean);
+
+      if (cleaned.length === 0) return '';
+      if (cleaned.length === 1) {
+        const single = cleaned[0];
+        return single.charAt(0).toUpperCase() + single.slice(1) + '.';
+      }
+
+      let result = cleaned[0];
+      for (let i = 1; i < cleaned.length; i++) {
+        const curr = cleaned[i];
+        const currLower = curr.toLowerCase();
+
+        if (currLower === 'tolong') {
+          result = `Tolong ${result.charAt(0).toLowerCase() + result.slice(1)}`;
+        } else if (currLower === 'tidak') {
+          result += ', tapi tidak';
+        } else if (currLower === 'ya, bagus' || currLower === 'saya setuju') {
+          result += `, dan ${currLower}`;
+        } else if (i === cleaned.length - 1) {
+          result += ` serta ${curr.charAt(0).toLowerCase() + curr.slice(1)}`;
+        } else {
+          result += `, ${curr.charAt(0).toLowerCase() + curr.slice(1)}`;
+        }
+      }
+
+      result = result.trim();
+      result = result.charAt(0).toUpperCase() + result.slice(1);
+      if (!/[.!?]$/.test(result)) result += '.';
+      return result;
+    }
+
+    async function polishSentence() {
+      if (sentence.length === 0) {
+        alert("Tambahkan minimal satu kata ke kalimat dulu!");
+        return;
+      }
+
+      polishBtn.disabled = true;
+      polishBtn.innerText = "⏳ Merapikan...";
+
+      try {
+        if (AI_POLISH_ENDPOINT) {
+          const resp = await fetch(AI_POLISH_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ words: sentence })
+          });
+          if (!resp.ok) throw new Error('Gagal merespons dari endpoint AI');
+          const data = await resp.json();
+          polishedText = (data.sentence || '').trim() || buildNaturalIndonesian(sentence);
+        } else {
+          polishedText = buildNaturalIndonesian(sentence);
+        }
+
+        naturalSentenceEl.innerText = polishedText;
+      } catch (err) {
+        polishedText = buildNaturalIndonesian(sentence);
+        naturalSentenceEl.innerText = polishedText;
+      } finally {
+        polishBtn.disabled = false;
+        polishBtn.innerText = "✨ Rapikan Kalimat";
+      }
+    }
+
+    function speakSentence() {
+      if (sentence.length === 0) return;
+      const textToSpeak = polishedText || buildNaturalIndonesian(sentence);
+      naturalSentenceEl.innerText = textToSpeak;
+      speak(textToSpeak);
+    }
+
+    function clearSentence() {
+      sentence = [];
+      polishedText = '';
+      renderSentence();
+    }
+
+    function startRecordingCustom() {
+      const name = document.getElementById('custom-name').value.trim();
+      if (!name) return alert("Isi nama isyarat dulu!");
+      if (!currentLandmarks) return alert("Arahkan tangan ke kamera terlebih dahulu!");
+
+      isRecording = true;
+      recordedSamples = [];
+      pendingGestureName = name;
+      recordBtn.disabled = true;
+      recordBtn.innerText = "⏳ Sedang Merekam...";
+    }
+
+    function finalizeCustomRecording() {
+      const template = averageNormalized(recordedSamples);
+      const existingIndex = customGestures.findIndex(g => g.name.toLowerCase() === pendingGestureName.toLowerCase());
+
+      const entry = {
+        name: pendingGestureName,
+        samplesCount: recordedSamples.length,
+        template
+      };
+
+      if (existingIndex >= 0) {
+        customGestures[existingIndex] = entry;
+      } else {
+        customGestures.push(entry);
+      }
+
+      localStorage.setItem('my_gestures_v2', JSON.stringify(customGestures));
+      document.getElementById('custom-name').value = '';
+
+      isRecording = false;
+      recordedSamples = [];
+      pendingGestureName = '';
+      recordBtn.disabled = false;
+      recordBtn.innerText = "💾 Rekam Multi-Sampel Tangan Ini";
+
+      renderCustomList();
+      alert(`Isyarat "${entry.name}" tersimpan dengan ${entry.samplesCount} sampel!`);
+    }
+
+    function deleteCustom(index) {
+      customGestures.splice(index, 1);
+      localStorage.setItem('my_gestures_v2', JSON.stringify(customGestures));
+      renderCustomList();
+    }
+
+    function renderCustomList() {
+      if (customGestures.length === 0) {
+        customListEl.innerHTML = `<span style="color:#64748b; font-size:0.75rem;">Belum ada isyarat kustom tersimpan.</span>`;
+        return;
+      }
+      customListEl.innerHTML = customGestures.map((g, idx) => `
+        <div class="custom-item">
+          <span><strong>${g.name}</strong> <small style="color:#94a3b8;">(${g.samplesCount || 8} sampel)</small></span>
+          <button class="del-btn" onclick="deleteCustom(${idx})">Hapus</button>
+        </div>
+      `).join('');
+    }
+
+    renderCustomList();
+  </script>
+</body>
+</html>
